@@ -23,7 +23,7 @@ cd math-problem-generator
 
 ### 2. Create a Neon Database
 
-1. In your Vercel project, open Storage → Create → Neon (free plan). Vercel adds `DATABASE_URL` to the project's environment variables.
+1. In your Vercel project, open Storage → Create → Neon (free plan). Vercel adds `MATH_PROB_GENDB_DATABASE_URL` (the integration prefixes it with the store name) to the project's environment variables.
 2. Or create a project at [https://neon.com](https://neon.com) and copy its connection string.
 
 ### 3. Set Up Database Tables
@@ -45,7 +45,7 @@ cd math-problem-generator
    ```
 2. Edit `.env.local` and add your actual keys:
    ```
-   DATABASE_URL=your_neon_connection_string
+   MATH_PROB_GENDB_DATABASE_URL=your_neon_connection_string
    GOOGLE_API_KEY=your_actual_google_api_key
    ```
 
