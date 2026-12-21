@@ -43,6 +43,12 @@ export async function POST(request: Request) {
         { status: 400 }
       );
     }
+    if (typeof session_id !== 'string' || user_answer === null || user_answer === '' || !Number.isFinite(Number(user_answer))) {
+      return NextResponse.json(
+        { error: 'user_answer must be a number' },
+        { status: 400 }
+      );
+    }
 
     // Fetch the original problem
     const session = await mathProblemController.getSessionById(session_id);

@@ -1,5 +1,4 @@
 import { mathProblemController } from '@/lib/mathProblemController';
-import { supabase } from '@/lib/supabaseClient';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { NextResponse } from 'next/server';
 
@@ -83,19 +82,10 @@ export async function GET(request: Request) {
 
     const solution = result.response.text();
 
-    // Update session with solution
-    const { data: updatedSession, error } = await supabase
-      .from('math_problem_sessions')
-      .update({ solution_steps: solution })
-      .eq('id', sessionId)
-      .select()
-      .single();
+    // Save the solution so it is only generated once per session
+    await mathProblemController.saveSolution(session.id, solution);
 
-    if (error) {
-      throw new Error('Failed to save solution');
-    }
-
-    return NextResponse.json({ solution: updatedSession.solution_steps });
+    return NextResponse.json({ solution });
   } catch (error) {
     console.error('Error generating solution:', error);
     return NextResponse.json(

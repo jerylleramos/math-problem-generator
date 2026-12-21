@@ -9,7 +9,7 @@ This is a starter kit for building an AI-powered math problem generator applicat
 - **Frontend Framework**: Next.js 14 (App Router)
 - **Language**: TypeScript
 - **Styling**: Tailwind CSS
-- **Database**: Supabase
+- **Database**: Neon (serverless Postgres; originally Supabase, moved because idle free Supabase projects are paused)
 - **AI Integration**: Google Generative AI (Gemini)
 
 ## Setup Instructions
@@ -21,19 +21,16 @@ git clone <your-repo-url>
 cd math-problem-generator
 ```
 
-### 2. Create a Supabase Project
+### 2. Create a Neon Database
 
-1. Go to [https://supabase.com](https://supabase.com) and create a free account
-2. Create a new project
-3. Go to Settings → API to find your:
-   - Project URL (starts with `https://`)
-   - Anon/Public Key
+1. In your Vercel project, open Storage → Create → Neon (free plan). Vercel adds `MATH_PROB_GENDB_DATABASE_URL` (the integration prefixes it with the store name) to the project's environment variables.
+2. Or create a project at [https://neon.com](https://neon.com) and copy its connection string.
 
 ### 3. Set Up Database Tables
 
-1. In your Supabase dashboard, go to SQL Editor
-2. Copy and paste the contents of `database.sql`
-3. Click "Run" to create the tables and policies
+1. In the Neon console, open the SQL Editor
+2. Copy and paste the contents of `database.sql` (safe to run more than once)
+3. Click "Run" to create the tables
 
 ### 4. Get Google API Key
 
@@ -48,8 +45,7 @@ cd math-problem-generator
    ```
 2. Edit `.env.local` and add your actual keys:
    ```
-   NEXT_PUBLIC_SUPABASE_URL=your_actual_supabase_url
-   NEXT_PUBLIC_SUPABASE_ANON_KEY=your_actual_supabase_anon_key
+   MATH_PROB_GENDB_DATABASE_URL=your_neon_connection_string
    GOOGLE_API_KEY=your_actual_google_api_key
    ```
 
@@ -106,7 +102,7 @@ Create a new API route that handles:
 ### 3. Requirements Checklist
 
 - [ ] AI generates appropriate Primary 5 level math problems
-- [ ] Problems and answers are saved to Supabase
+- [ ] Problems and answers are saved to the database
 - [ ] User submissions are saved with feedback
 - [ ] AI generates helpful, personalized feedback
 - [ ] UI is clean and mobile-responsive
@@ -128,11 +124,7 @@ When submitting your assessment, provide:
 
 1. **GitHub Repository URL**: Make sure it's public
 2. **Live Demo URL**: Your Vercel deployment
-3. **Supabase Credentials**: Add these to your README for testing:
-   ```
-   SUPABASE_URL: [Your Supabase Project URL]
-   SUPABASE_ANON_KEY: [Your Supabase Anon Key]
-   ```
+3. **Database Credentials**: share them privately with reviewers if needed; never commit them to the repository.
 
 ## Implementation Notes
 
@@ -163,8 +155,8 @@ When submitting your assessment, provide:
 - **Form Validation**  
   I also added form validation for number inputs. It checks the type and range before submission so invalid answers won’t be sent.
 
-SUPABASE URL => https://hvltewqgjqfeznysupkr.supabase.co
-SUPABASE KEY => eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh2bHRld3FnanFmZXpueXN1cGtyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTk2NzE5NTMsImV4cCI6MjA3NTI0Nzk1M30.ZaYQHTNF24WCWOy8OC_1aYsbYbZfUYL6HefBTYOHlIo
+- **Database Migration (December 2026)**  
+  Moved from Supabase to Neon Postgres after the idle free Supabase project was paused and the demo stopped working. All queries are parameterised SQL in `mathProblemController.ts`. The score is now computed live (the old materialized view was never refreshed), and unknown session IDs return 404.
 
 ## Additional Features (Optional)
 

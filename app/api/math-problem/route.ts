@@ -99,7 +99,7 @@ export async function POST(request: Request) {
       throw new Error('Failed to parse generated problem');
     }
 
-    // Save to Supabase and get session ID
+    // Save to the database and get session ID
     const savedProblem = await mathProblemController.createSession({
       problem_text: generatedProblem.problem_text,
       correct_answer: generatedProblem.correct_answer,
