@@ -98,7 +98,7 @@ export async function POST(request: Request) {
     // Parse the JSON response
     const generatedProblem = JSON.parse(text);
     
-    // Save to Supabase and get session ID
+    // Save to the database and get session ID
     const savedProblem = await mathProblemController.createSession({
       problem_text: generatedProblem.problem_text,
       correct_answer: generatedProblem.correct_answer,

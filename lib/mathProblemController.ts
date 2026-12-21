@@ -1,4 +1,4 @@
-import { supabase } from '@/lib/supabaseClient';
+import { sql } from '@/lib/db';
 
 export type DifficultyLevel = 'easy' | 'medium' | 'hard';
 export type ProblemType = 'addition' | 'subtraction' | 'multiplication' | 'division';
@@ -61,47 +61,34 @@ export interface UserScore {
   problems_solved: number;
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// NUMERIC and COUNT come back from Postgres as strings; cast to keep the JSON numeric for the UI.
 class MathProblemController {
   async createSession(data: CreateMathProblemSession): Promise<MathProblemSession> {
-    const { data: session, error } = await supabase
-      .from('math_problem_sessions')
-      .insert([{
-        problem_text: data.problem_text,
-        correct_answer: data.correct_answer,
-        difficulty: data.difficulty,
-        problem_type: data.problem_type,
-        solution_steps: data.solution_steps
-      }])
-      .select('*, score') // Include the generated score field
-      .single();
-
-    if (error) {
-      console.error('Error creating math problem session:', error);
-      throw new Error('Failed to create math problem session');
-    }
-
-    return session;
+    const rows = await sql`
+      INSERT INTO math_problem_sessions (problem_text, correct_answer, difficulty, problem_type, solution_steps)
+      VALUES (${data.problem_text}, ${data.correct_answer}, ${data.difficulty}, ${data.problem_type}, ${data.solution_steps ?? null})
+      RETURNING id, created_at, problem_text, correct_answer::float8 AS correct_answer, difficulty, problem_type,
+                solution_steps, hints_available, score`;
+    return rows[0] as MathProblemSession;
   }
 
   async getSessionById(id: string): Promise<MathProblemSession | null> {
-    const { data: session, error } = await supabase
-      .from('math_problem_sessions')
-      .select('*, score') // Include the generated score field
-      .eq('id', id)
-      .single();
+    if (!UUID_RE.test(id)) return null;
+    const rows = await sql`
+      SELECT id, created_at, problem_text, correct_answer::float8 AS correct_answer, difficulty, problem_type,
+             solution_steps, hints_available, score
+      FROM math_problem_sessions WHERE id = ${id}`;
+    return (rows[0] as MathProblemSession) ?? null;
+  }
 
-    if (error) {
-      console.error('Error fetching math problem session:', error);
-      throw new Error('Failed to fetch math problem session');
-    }
-
-    if (!session) return null;
-
-    return session;
+  async saveSolution(id: string, solution: string): Promise<void> {
+    await sql`UPDATE math_problem_sessions SET solution_steps = ${solution} WHERE id = ${id}`;
   }
 
   async createSubmission(data: CreateMathProblemSubmission): Promise<MathProblemSubmission> {
-    // Calculate points based on session's score value if correct
+    // Correct answers earn the session's score value
     if (data.is_correct) {
       const session = await this.getSessionById(data.session_id);
       data.points_earned = session?.score ?? 0;
@@ -109,93 +96,52 @@ class MathProblemController {
       data.points_earned = 0;
     }
 
-    const { data: submission, error } = await supabase
-      .from('math_problem_submissions')
-      .insert([{
-        session_id: data.session_id,
-        user_answer: data.user_answer,
-        is_correct: data.is_correct,
-        feedback_text: data.feedback_text,
-        points_earned: data.points_earned
-      }])
-      .select()
-      .single();
-
-    if (error) {
-      console.error('Error creating submission:', error);
-      throw new Error('Failed to create submission');
-    }
-
-    return submission;
+    const rows = await sql`
+      INSERT INTO math_problem_submissions (session_id, user_answer, is_correct, feedback_text, points_earned)
+      VALUES (${data.session_id}, ${data.user_answer}, ${data.is_correct}, ${data.feedback_text}, ${data.points_earned})
+      RETURNING id, session_id, user_answer::float8 AS user_answer, is_correct, feedback_text, points_earned, created_at`;
+    return rows[0] as MathProblemSubmission;
   }
 
   async createHint(data: CreateMathProblemHint): Promise<MathProblemHint> {
-    const { data: hint, error } = await supabase
-      .from('math_problem_hints')
-      .insert([{
-        session_id: data.session_id,
-        hint_text: data.hint_text,
-        hint_order: data.hint_order
-      }])
-      .select()
-      .single();
-
-    if (error) {
-      console.error('Error creating hint:', error);
-      throw new Error('Failed to create hint');
-    }
-
-    return hint;
+    const rows = await sql`
+      INSERT INTO math_problem_hints (session_id, hint_text, hint_order)
+      VALUES (${data.session_id}, ${data.hint_text}, ${data.hint_order})
+      RETURNING *`;
+    return rows[0] as MathProblemHint;
   }
 
   async getSessionHints(sessionId: string): Promise<MathProblemHint[]> {
-    const { data: hints, error } = await supabase
-      .from('math_problem_hints')
-      .select('*')
-      .eq('session_id', sessionId)
-      .order('hint_order', { ascending: true });
-
-    if (error) {
-      console.error('Error fetching hints:', error);
-      throw new Error('Failed to fetch hints');
-    }
-
-    return hints;
+    if (!UUID_RE.test(sessionId)) return [];
+    const rows = await sql`
+      SELECT * FROM math_problem_hints WHERE session_id = ${sessionId} ORDER BY hint_order ASC`;
+    return rows as MathProblemHint[];
   }
 
   async getUserHistory(limit: number = 10): Promise<(MathProblemSession & { submission?: MathProblemSubmission })[]> {
-    const { data: sessions, error } = await supabase
-      .from('math_problem_sessions')
-      .select(`
-        *,
-        submissions:math_problem_submissions(*)
-      `)
-      .order('created_at', { ascending: false })
-      .limit(limit);
-
-    if (error) {
-      console.error('Error fetching user history:', error);
-      throw new Error('Failed to fetch user history');
-    }
-
-    return sessions.map(session => ({
-      ...session,
-      submission: session.submissions?.[0]
-    }));
+    const safeLimit = Number.isInteger(limit) ? Math.min(Math.max(limit, 1), 50) : 10;
+    const rows = await sql`
+      SELECT s.id, s.created_at, s.problem_text, s.correct_answer::float8 AS correct_answer, s.difficulty,
+             s.problem_type, s.solution_steps, s.hints_available, s.score,
+             (SELECT row_to_json(sub) FROM (
+                SELECT id, session_id, user_answer::float8 AS user_answer, is_correct, feedback_text, points_earned, created_at
+                FROM math_problem_submissions WHERE session_id = s.id ORDER BY created_at ASC LIMIT 1
+              ) sub) AS submission
+      FROM math_problem_sessions s
+      ORDER BY s.created_at DESC
+      LIMIT ${safeLimit}`;
+    return rows as (MathProblemSession & { submission?: MathProblemSubmission })[];
   }
 
   async getUserScore(): Promise<UserScore> {
-    const { data: score, error } = await supabase
-      .from('user_scores')
-      .select('*')
-      .single();
-
-    if (error) {
-      console.error('Error fetching user score:', error);
-      throw new Error('Failed to fetch user score');
-    }
-
-    return score;
+    // Computed live; the old materialized view was never refreshed, so the score never changed.
+    const rows = await sql`
+      SELECT COALESCE(SUM(points_earned), 0)::int AS total_score,
+             COUNT(DISTINCT session_id)::int AS problems_attempted,
+             COUNT(*) FILTER (WHERE is_correct)::int AS problems_solved
+      FROM math_problem_submissions
+      WHERE points_earned IS NOT NULL`;
+    return rows[0] as UserScore;
   }
 }
 
